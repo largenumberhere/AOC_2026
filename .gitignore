@@ -1,0 +1,17 @@
+# My secrets
+input.txt
+.keys/
+
+# Zig-related temporary files
+zig
+lib/
+doc/
+zig-out/
+.zig-cache/
+
+
+# Samply temporary files
+profile.json.gz
+
+
+
