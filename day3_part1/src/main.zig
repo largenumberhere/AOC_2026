@@ -1,20 +1,21 @@
 const std = @import("std");
 const aoc = @import("aoc.zig");
-const Uvec2 = struct {
-    x: i8,
-    y: i8,
 
-    fn eql(self: *const Uvec2, other: *const Uvec2) bool {
+const Ivec2 = struct {
+    const Int = i16;
+    x: Int,
+    y: Int,
+
+    fn eql(self: *const Ivec2, other: *const Ivec2) bool {
         return self.x == other.x and self.y == other.y;
     }
 };
 
-const Tree = Uvec2;
+const Tree = Ivec2;
 const Trees = std.ArrayList(Tree);
 
-const maxX = 100;
-const maxY = 100;
-const TreesByX = std.ArrayList(std.ArrayList(Tree));
+const maxSizeX = 1000;
+const maxSizeY = 1000;
 const TreesByY = std.ArrayList(std.ArrayList(Tree));
 const emptyTree = Tree{ .x = -1, .y = -1 };
 
@@ -29,7 +30,7 @@ pub fn main() !void {
         u8,
         try aoc.readFileToString(
             alloc,
-            "sample_input.txt",
+            "input.txt",
         ),
         " \r",
     ), alloc);
@@ -42,7 +43,7 @@ pub fn main() !void {
 
         for (line, 0..) |chr, x| {
             if (chr == '#') {
-                try trees.append(alloc, Uvec2{ .x = @intCast(x), .y = @intCast(y) });
+                try trees.append(alloc, Ivec2{ .x = @intCast(x), .y = @intCast(y) });
             }
         }
     }
@@ -63,42 +64,30 @@ pub fn main() !void {
 
                 std.debug.assert(found);
 
-                std.debug.assert(maxX > x);
-                std.debug.assert(maxX > y);
+                std.debug.assert(maxSizeX > x);
+                std.debug.assert(maxSizeX > y);
             }
         }
     }
 
     // create a list of lists
-    var tressByX = TreesByX.empty;
-    for (0..maxX) |_| {
-        var list = Trees.empty;
-        try list.appendNTimes(
-            alloc,
-            emptyTree,
-            maxY,
-        );
-
-        try tressByX.append(alloc, list);
-    }
-
     var treesByY = TreesByY.empty;
-    for (0..maxY) |_| {
+    for (0..maxSizeY) |_| {
         var list = Trees.empty;
 
         try list.appendNTimes(
             alloc,
             emptyTree,
-            maxX,
+            maxSizeX,
         );
 
         try treesByY.append(alloc, list);
     }
 
     // fill out the list of lists
-    for (0..maxX) |x| {
-        for (0..maxY) |y| {
-            const maybeTree = Uvec2{ .x = @intCast(x), .y = @intCast(y) };
+    for (0..maxSizeX) |x| {
+        for (0..maxSizeY) |y| {
+            const maybeTree = Ivec2{ .x = @intCast(x), .y = @intCast(y) };
             var wasTree = false;
             for (trees.items) |tree| {
                 if (tree.x == x and tree.y == y) {
@@ -110,17 +99,13 @@ pub fn main() !void {
                 continue;
             }
 
-            const yValues = &treesByY.items[y];
-            yValues.items[x] = maybeTree;
-
-            const xValues = &tressByX.items[x];
-            xValues.items[y] = maybeTree;
+            treesByY.items[y].items[x] = maybeTree;
         }
     }
 
     // ensure the list of lists are correct
-    for (0..maxX) |x| {
-        for (0..maxY) |y| {
+    for (0..maxSizeX) |x| {
+        for (0..maxSizeY) |y| {
             var wasTree = false;
             for (trees.items) |tree| {
                 if (tree.x == x and tree.y == y) {
@@ -129,16 +114,12 @@ pub fn main() !void {
                 }
             }
 
-            const byX = tressByX.items[x].items[y];
             const byY = treesByY.items[y].items[x];
 
             if (wasTree) {
-                std.debug.assert(byX.x == x);
-                std.debug.assert(byX.y == y);
                 std.debug.assert(byY.x == x);
                 std.debug.assert(byY.y == y);
             } else {
-                std.debug.assert(byX.x == -1 and byX.y == -1);
                 std.debug.assert(byY.x == -1 and byY.y == -1);
             }
         }
@@ -152,68 +133,30 @@ pub fn main() !void {
     // todo: flatten the lists so that -1, -1 trees aren't stored?
     const all = trees;
     for (all.items) |tree| {
-        const tree1 = tree;
-
-        const inSameRow = &treesByY.items[@intCast(tree1.y)];
-        const inSameColumn = &tressByX.items[@intCast(tree1.x)];
-
-        const rowMin = @as(usize, @intCast(tree1.y)) + 1;
-        for (rowMin..inSameRow.items.len) |inSameRowI| {
-            const rowItem2 = inSameRow.items[inSameRowI];
-
-            const colMin = @as(usize, @intCast(tree.x)) + 1;
-            for (colMin..inSameColumn.items.len) |inSameColumnI| {
-                const colItem3 = inSameColumn.items[inSameColumnI];
-                // for ( inSameColumn.items) |colItem| {
-                if (rowItem2.eql(&emptyTree) or colItem3.eql(&emptyTree)) {
-                    continue;
-                }
-
-                // can't use points more than once
-                if (rowItem2.eql(&colItem3) or rowItem2.eql(&tree1) or colItem3.eql(&tree1)) {
-                    continue;
-                }
-
-                // from this point on we can assume that these valid points make up
-                // a partial rectangle:
-                //
-                //  1.....2
-                //  .......
-                //  3.....P
-                //
-                // 1 is tree1
-                // 2 is rowItem
-                // 3 is colItem
-                // and `P` is the only missing point.
-                // If P exists, it will have the same x as `3` and the same y as 2
-                // We can use that to quickly perform a lookup
-
-                const maybePoint4 = treesByY.items[@intCast(colItem3.y)].items[@intCast(rowItem2.x)];
-                if (maybePoint4.eql(&emptyTree)) {
-                    continue;
-                }
-
-                // make sure we've got a square, not just a rectangle
-                const w1 = rowItem2.x - tree1.x;
-                const w2 = maybePoint4.x - colItem3.x;
-
-                const h1 = colItem3.y - tree1.y;
-                const h2 = maybePoint4.y - rowItem2.y;
-                if (w1 != w2 or h1 != h2 or w1 != h1) {
-                    continue;
-                }
-
-                // we have an exact square
-                try squares.append(
-                    alloc,
-                    Square{ .points = [4]Tree{
-                        tree1,
-                        rowItem2,
-                        colItem3,
-                        maybePoint4,
-                    } },
-                );
+        const maxSize = if (maxSizeX > maxSizeY) maxSizeX else maxSizeY;
+        var size: usize = 1;
+        while (true) : (size += 1) {
+            if (size + @as(usize, @intCast(tree.x)) >= maxSize or
+                size + @as(usize, @intCast(tree.y)) >= maxSize)
+            {
+                break;
             }
+
+            const p1 = tree;
+            const p2 = Tree{ .x = tree.x + @as(Ivec2.Int, @intCast(size)), .y = tree.y };
+            const p3 = Tree{ .x = tree.x, .y = tree.y + @as(Ivec2.Int, @intCast(size)) };
+            const p4 = Tree{ .x = tree.x + @as(Ivec2.Int, @intCast(size)), .y = tree.y + @as(Ivec2.Int, @intCast(size)) };
+
+            const p1Exists = !treesByY.items[@intCast(p1.y)].items[@intCast(p1.x)].eql(&emptyTree);
+            const p2Exists = !treesByY.items[@intCast(p2.y)].items[@intCast(p2.x)].eql(&emptyTree);
+            const p3Exists = !treesByY.items[@intCast(p3.y)].items[@intCast(p3.x)].eql(&emptyTree);
+            const p4Exists = !treesByY.items[@intCast(p4.y)].items[@intCast(p4.x)].eql(&emptyTree);
+
+            if (!(p1Exists and p2Exists and p3Exists and p4Exists)) {
+                continue;
+            }
+
+            try squares.append(alloc, Square{ .points = [_]Tree{ p1, p2, p3, p4 } });
         }
     }
 
