@@ -1,26 +1,6 @@
 const std = @import("std");
 const aoc = @import("aoc.zig");
 
-// https://adventofcode.com/2026/day/6
-// summary: find the node in the exact middle of a grid,
-// as defined by a list of connections.
-//
-// Example input:
-// 7-8
-// 6-9,8
-// 1-4,6
-// 5-7,6,2
-// 9-2,4
-// 3-1
-// 8-3
-//
-// Example output diagram:
-// 4--9--2
-// |  |  |
-// 1--6--5
-// |  |  |
-// 3--8--7
-
 const ArrayList = std.ArrayList;
 const Id = i16;
 const LightConnection = struct {
@@ -220,8 +200,15 @@ fn mostCentricNode(connections: *LightConnections, alloc: Allocator) !Id {
     unreachable;
 }
 
-// This solution appplies a heuristic to find the
-// "light which is exactly in the middle of the grid".
+// Problem:
+// https://adventofcode.com/2026/day/6
+// summary: find the node in the exact middle of a grid,
+// as defined by a list of connections.
+//
+//
+// Solution Explanation:
+// This solution appplies heuristics to find the node
+// "which is exactly in the middle of the grid".
 // On an exact square grid with an odd side lenth,
 // the centre-most value is by definition equally close to all 4 corners.
 // No other point on the grid has this property.
@@ -230,7 +217,15 @@ fn mostCentricNode(connections: *LightConnections, alloc: Allocator) !Id {
 // This would not work if the shape was a rectangle,
 // nor would it work on a non-odd grid size, neither would it work
 // if there were gaps in the grid, or it was not a discrete integer grid.
-// However, the problem description heavily implies these constraints do apply.
+// However, the problem description heavily implies these constraints do apply
+// universally.
+//
+// Another heusristic used, is that corner nodes can be easily distinguished by
+// their count of connections. Each node with two connections must be one of
+// the four corners of the grid. If it were not a corner, it would neccecarily
+// be touching three (for a geometric edge) or four (for fully enclosed space)
+// neighbours. Again, this is only correct due to the precice constraints of
+// the given problem. Any gaps, for example, would fraught this approach.
 
 pub fn main() !void {
     var debug_alloc = std.heap.DebugAllocator(.{}){};
