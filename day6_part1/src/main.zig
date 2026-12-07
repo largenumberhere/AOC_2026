@@ -14,7 +14,7 @@ const aoc = @import("aoc.zig");
 // 3-1
 // 8-3
 //
-// Example explanation:
+// Example output diagram:
 // 4--9--2
 // |  |  |
 // 1--6--5
@@ -219,6 +219,18 @@ fn mostCentricNode(connections: *LightConnections, alloc: Allocator) !Id {
 
     unreachable;
 }
+
+// This solution appplies a heuristic to find the
+// "light which is exactly in the middle of the grid".
+// On an exact square grid with an odd side lenth,
+// the centre-most value is by definition equally close to all 4 corners.
+// No other point on the grid has this property.
+// We can use this to rule out all except one node.
+//
+// This would not work if the shape was a rectangle,
+// nor would it work on a non-odd grid size, neither would it work
+// if there were gaps in the grid, or it was not a discrete integer grid.
+// However, the problem description heavily implies these constraints do apply.
 
 pub fn main() !void {
     var debug_alloc = std.heap.DebugAllocator(.{}){};
