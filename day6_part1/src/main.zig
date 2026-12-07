@@ -2,7 +2,10 @@ const std = @import("std");
 const aoc = @import("aoc.zig");
 
 // https://adventofcode.com/2026/day/6
+// summary: find the node in the exact middle of a grid,
+// as defined by a list of connections.
 //
+// Example input:
 // 7-8
 // 6-9,8
 // 1-4,6
@@ -11,19 +14,13 @@ const aoc = @import("aoc.zig");
 // 3-1
 // 8-3
 //
+// Example explanation:
 // 4--9--2
 // |  |  |
 // 1--6--5
 // |  |  |
 // 3--8--7
 
-const Direction = enum {
-    None,
-    North,
-    East,
-    South,
-    West,
-};
 const ArrayList = std.ArrayList;
 const Id = i16;
 const LightConnection = struct {
@@ -145,70 +142,6 @@ fn debugConnections(connections: LightConnections) void {
     }
 }
 
-// connectionOrientations: [4]Orientation = [4]Orientation{ Orientation{}, Orientation{}, Orientation{}, Orientation{} },
-
-fn findConnectionIndexTo(root: Id, other: Id, all_connections: *LightConnections) ?usize {
-    const rootC = all_connections.getPtr(root).?;
-    for (0..rootC.connectionsCount) |i| {
-        if (rootC.connections[i] == other) {
-            return i;
-        }
-    }
-
-    return null;
-}
-
-// const Vector2 = struct {
-//     x: f32 = 0,
-//     y: f32 = 0,
-// };
-
-// // the orientation of a node's edges
-// const NodeOrientation = [4]Vector2;
-
-// //            x
-// //        -1  0  1
-// //      ---|--|--|-
-// //      |
-// //   -1 --    |
-// // y  0 -- -- o --
-// //    1 --    |
-// //      |
-// const defaultNodeOrientation: [4]Vector2 = .{
-//     Vector2{ .x = 0, .y = -1 },
-//     Vector2{ .x = 1, .y = 0 },
-//     Vector2{ .x = 0, .y = 1 },
-//     Vector2{ .x = -1, .y = 0 },
-// };
-
-// // c1 and c2 should have a connection in common
-// // place b south of a
-// fn resolvePair(a: Id, b: Id, all_connections: *LightConnections, alloc: Allocator) void {
-//     _ = a;
-//     _ = b;
-//     _ = all_connections;
-//     _ = alloc;
-
-//     // const indexAToB = findConnectionIndexTo(a, b, all_connections).?;
-//     // const indexBToA = findConnectionIndexTo(b, a, all_connections).?;
-
-//     // rotate b
-
-//     // rotate b
-
-//     // rotate b
-
-//     // flip b
-
-//     // rotate b
-
-//     // rotate b
-
-//     // rotate b
-
-//     return;
-// }
-
 fn findCorners(connections: *LightConnections) [4]Id {
     var arr = [4]Id{ -1, -1, -1, -1 };
     var arrPos: usize = 0;
@@ -227,114 +160,9 @@ fn findCorners(connections: *LightConnections) [4]Id {
     return arr;
 }
 
-fn bridgeEdgeNodes(node1: Id, node2: Id, connections: *LightConnections, alloc: Allocator) !NodePath {
-    // https://www.redblobgames.com/pathfinding/a-star/introduction.html
-
-    var frontier = ArrayList(Id).empty;
-    defer frontier.deinit(alloc);
-    try frontier.append(alloc, node1);
-
-    var came_from = std.AutoHashMap(Id, Id).init(alloc);
-    defer came_from.deinit();
-    try came_from.put(node1, -1);
-
-    var i: usize = 0;
-    while (frontier.items.len != 0) : (i += 1) {
-        const current = frontier.orderedRemove(0);
-
-        for (connections.get(current).?.connections) |next| {
-            if (next == null) {
-                continue;
-            }
-
-            if (came_from.contains(next.?)) {
-                continue;
-            }
-
-            if (connections.get(next.?).?.connectionsCount > 3) {
-                // stick to the edge at all times
-                continue;
-            }
-
-            try frontier.append(alloc, next.?);
-            try came_from.put(next.?, current);
-        }
-    }
-
-    var current = node2;
-    var path = NodePath.init(alloc);
-    while (current != node1) {
-        try path.append(alloc, current);
-        current = came_from.get(current).?;
-    }
-
-    try path.append(alloc, node1);
-
-    return path;
-}
-
-const NodePath = struct {
-    nodeIds: Autohashmap(Id, void),
-    list: ArrayList(Id),
-
-    fn append(self: *NodePath, alloc: Allocator, value: Id) !void {
-        try self.list.append(alloc, value);
-        try self.nodeIds.put(value, {});
-    }
-
-    fn init(alloc: Allocator) NodePath {
-        return NodePath{
-            .nodeIds = Autohashmap(Id, void).init(alloc),
-            .list = ArrayList(Id).empty,
-        };
-    }
-
-    fn deinit(self: *NodePath, alloc: *Allocator) void {
-        self.nodeIds.deinit();
-        self.list.deinit(alloc);
-    }
-
-    fn debug(self: *const NodePath) void {
-        for (self.list.items) |item| {
-            std.debug.print("{} ->", .{item});
-        }
-        std.debug.print("\n", .{});
-    }
-};
-
-const Autohashmap = std.AutoHashMap;
-fn findGeometricEdges(connections: *LightConnections, alloc: Allocator) !ArrayList(NodePath) {
-    const corners = findCorners(connections);
-
-    var valid_edges = ArrayList(NodePath).empty;
-    for (0..4) |i| {
-        for (0..4) |j| {
-            if (i == j) {
-                continue;
-            }
-
-            const corner1 = corners[i];
-            const corner2 = corners[j];
-
-            const path = try bridgeEdgeNodes(corner1, corner2, connections, alloc);
-            var corners_count: usize = 0;
-            for (path.list.items) |node| {
-                if (connections.get(node).?.connectionsCount == 2) {
-                    corners_count += 1;
-                }
-            }
-
-            if (corners_count <= 2) {
-                try valid_edges.append(alloc, path);
-            }
-        }
-    }
-
-    return valid_edges;
-}
-
-fn distanceTo(connections: *LightConnections, node1: Id, node2: Id, alloc: Allocator) !usize {
-    // https://www.redblobgames.com/pathfinding/a-star/introduction.html
+fn shortestDistanceTo(connections: *LightConnections, node1: Id, node2: Id, alloc: Allocator) !usize {
+    // A quick and dirty implementation of Dijkstra's Algorithm for path finding
+    // Adapted from https://www.redblobgames.com/pathfinding/a-star/introduction.html (Apache or MIT licence)
 
     var frontier = ArrayList(Id).empty;
     defer frontier.deinit(alloc);
@@ -363,15 +191,11 @@ fn distanceTo(connections: *LightConnections, node1: Id, node2: Id, alloc: Alloc
     }
 
     var current = node2;
-    var path = NodePath.init(alloc);
     var count: usize = 0;
     while (current != node1) {
         count += 1;
-        try path.append(alloc, current);
         current = came_from.get(current).?;
     }
-
-    try path.append(alloc, node1);
 
     return count;
 }
@@ -385,7 +209,7 @@ fn mostCentricNode(connections: *LightConnections, alloc: Allocator) !Id {
 
         var distances = [4]?usize{ null, null, null, null };
         for (corners, 0..) |corner, i| {
-            distances[i] = try distanceTo(connections, nodeId, corner, alloc);
+            distances[i] = try shortestDistanceTo(connections, nodeId, corner, alloc);
         }
 
         if (distances[0] == distances[1] and distances[1] == distances[2] and distances[2] == distances[3]) {
@@ -411,55 +235,6 @@ pub fn main() !void {
     defer connections.deinit();
     debugConnections(connections);
 
-    // const cornerIds = findCorners(&connections);
-
-    // var edges = try findGeometricEdges(&connections, alloc);
-    // defer edges.deinit(alloc);
-
-    // var pair: ?[2]NodePath = null;
-    // var i: usize = 0;
-    // var foundPair = false;
-    // var pairMatch: ?Id = null;
-    // while (i < edges.items.len) : (i += 1) {
-    //     var j: usize = 0;
-    //     while (j < edges.items.len) : (j += 1) {
-    //         if (i == j) {
-    //             continue;
-    //         }
-
-    //         const leftNodes = edges.items[i];
-    //         const rightNodes = edges.items[j];
-
-    //         std.debug.assert(leftNodes.list.items.len == rightNodes.list.items.len);
-
-    //         for (0..leftNodes.list.items.len) |k| {
-    //             if (rightNodes.nodeIds.contains(leftNodes.list.items[k])) {
-    //                 pair = [2]NodePath{ leftNodes, rightNodes };
-    //                 pairMatch = leftNodes.list.items[k];
-    //                 foundPair = true;
-    //             }
-    //             if (foundPair) {
-    //                 break;
-    //             }
-    //         }
-
-    //         if (foundPair) {
-    //             break;
-    //         }
-    //     }
-
-    //     if (foundPair) {
-    //         break;
-    //     }
-    // }
-
-    // std.debug.assert(foundPair);
-
-    // std.debug.print("found edges connected by {any}:\n", .{pairMatch});
-    // for (pair.?) |edge| {
-    //     edge.debug();
-    // }
-
-    const mostConnected = try mostCentricNode(&connections, alloc);
-    std.debug.print("mostConnected: {}\n", .{mostConnected});
+    const most_centric = try mostCentricNode(&connections, alloc);
+    std.debug.print("centre-most node id: {}\n", .{most_centric});
 }
