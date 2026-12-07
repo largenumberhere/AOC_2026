@@ -303,7 +303,7 @@ const NodePath = struct {
 };
 
 const Autohashmap = std.AutoHashMap;
-fn findEdges(connections: *LightConnections, alloc: Allocator) !ArrayList(NodePath) {
+fn findGeometricEdges(connections: *LightConnections, alloc: Allocator) !ArrayList(NodePath) {
     const corners = findCorners(connections);
 
     var valid_edges = ArrayList(NodePath).empty;
@@ -331,118 +331,69 @@ fn findEdges(connections: *LightConnections, alloc: Allocator) !ArrayList(NodePa
     }
 
     return valid_edges;
+}
 
-    // const cornerNodeConnCount = 2;
-    // const edgeNodeConnCount = 3;
-    // const one = try bridgeEdgeNodes(corners[0], corners[1], connections, alloc);
-    // const two = try bridgeEdgeNodes(corners[1], corners[2], connections, alloc);
-    // const three = try bridgeEdgeNodes(corners[2], corners[3], connections, alloc);
-    // const four = try bridgeEdgeNodes(corners[3], corners[0], connections, alloc);
-    // const five = try bridgeEdgeNodes(corners[0], corners[2], connections, alloc);
+fn distanceTo(connections: *LightConnections, node1: Id, node2: Id, alloc: Allocator) !usize {
+    // https://www.redblobgames.com/pathfinding/a-star/introduction.html
 
-    // std.debug.print("one: {any}\n", .{one});
+    var frontier = ArrayList(Id).empty;
+    defer frontier.deinit(alloc);
+    try frontier.append(alloc, node1);
 
-    // std.debug.print("two: {any}\n", .{two});
-    // std.debug.print("three: {any}\n", .{three});
-    // std.debug.print("four: {any}\n", .{four});
+    var came_from = std.AutoHashMap(Id, Id).init(alloc);
+    defer came_from.deinit();
+    try came_from.put(node1, -1);
 
-    // return try bridgeEdgeNodes(corners[0], corners[1], connections, alloc);
+    var i: usize = 0;
+    while (frontier.items.len != 0) : (i += 1) {
+        const current = frontier.orderedRemove(0);
 
-    // var visited = std.AutoHashMap(Id, void).init(alloc);
-    // defer visited.deinit();
+        for (connections.get(current).?.connections) |next| {
+            if (next == null) {
+                continue;
+            }
 
-    // var edge1Nodes = ArrayList(Id).empty;
-    // {
-    //     var to_visit = ArrayList(Id).empty;
-    //     defer to_visit.deinit(alloc);
-    //     try to_visit.append(alloc, corners[0]);
+            if (came_from.contains(next.?)) {
+                continue;
+            }
 
-    //     var cornerCount: usize = 0;
-    //     while (true) {
-    //         const item = to_visit.orderedRemove(0);
+            try frontier.append(alloc, next.?);
+            try came_from.put(next.?, current);
+        }
+    }
 
-    //         // const item = to_visit.pop().?;
-    //         if (visited.contains(item)) {
-    //             continue;
-    //         }
-    //         try visited.put(item, {});
+    var current = node2;
+    var path = NodePath.init(alloc);
+    var count: usize = 0;
+    while (current != node1) {
+        count += 1;
+        try path.append(alloc, current);
+        current = came_from.get(current).?;
+    }
 
-    //         const item_connection = connections.get(item).?;
+    try path.append(alloc, node1);
 
-    //         if (item_connection.connectionsCount == cornerNodeConnCount) {
-    //             cornerCount += 1;
-    //             try edge1Nodes.append(alloc, item);
-    //         } else if (item_connection.connectionsCount == edgeNodeConnCount) {
-    //             try edge1Nodes.append(alloc, item);
-    //         }
+    return count;
+}
 
-    //         std.debug.print("visited {}\n", .{item});
-    //         std.debug.print("edge nodes: {any}\n", .{edge1Nodes.items});
-    //         for (item_connection.connections) |conId| {
-    //             if (conId == null) {
-    //                 continue;
-    //             }
-    //             try to_visit.append(alloc, conId.?);
-    //         }
+fn mostCentricNode(connections: *LightConnections, alloc: Allocator) !Id {
+    const corners = findCorners(connections);
+    var iter = connections.iterator();
 
-    //         if (cornerCount >= 2) {
-    //             break;
-    //         }
-    //     }
-    // }
+    while (iter.next()) |entry| {
+        const nodeId = entry.key_ptr.*;
 
-    // // var edge2Nodes = ArrayList(Id).empty;
-    // // {
-    // //     var anOpositeCorner = corners[0];
-    // //     for (0..corners.len) |i| {
-    // //         if (!visited.contains(corners[i])) {
-    // //             anOpositeCorner = corners[i];
-    // //         }
-    // //     }
+        var distances = [4]?usize{ null, null, null, null };
+        for (corners, 0..) |corner, i| {
+            distances[i] = try distanceTo(connections, nodeId, corner, alloc);
+        }
 
-    // //     var to_visit = ArrayList(Id).empty;
-    // //     defer to_visit.deinit(alloc);
-    // //     try to_visit.append(alloc, anOpositeCorner);
+        if (distances[0] == distances[1] and distances[1] == distances[2] and distances[2] == distances[3]) {
+            return entry.key_ptr.*;
+        }
+    }
 
-    // //     var cornerCount: usize = 0;
-    // //     while (true) {
-    // //         const item = to_visit.orderedRemove(0);
-
-    // //         // const item = to_visit.pop().?;
-    // //         if (visited.contains(item)) {
-    // //             continue;
-    // //         }
-    // //         try visited.put(item, {});
-
-    // //         const item_connection = connections.get(item).?;
-
-    // //         if (item_connection.connectionsCount == cornerNodeConnCount) {
-    // //             cornerCount += 1;
-    // //             try edge2Nodes.append(alloc, item);
-    // //         } else if (item_connection.connectionsCount == edgeNodeConnCount) {
-    // //             try edge2Nodes.append(alloc, item);
-    // //         }
-
-    // //         std.debug.print("visited {}\n", .{item});
-    // //         std.debug.print("edge nodes: {any}\n", .{edge2Nodes.items});
-    // //         for (item_connection.connections) |conId| {
-    // //             if (conId == null) {
-    // //                 continue;
-    // //             }
-    // //             try to_visit.append(alloc, conId.?);
-    // //         }
-
-    // //         if (cornerCount >= 2) {
-    // //             break;
-    // //         }
-    // //     }
-    // // }
-
-    // // // todo: trim out any indirect steps between nodes.
-
-    // // std.debug.print("edge2: {any}\n", .{edge2Nodes.items});
-
-    // return edge1Nodes;
+    unreachable;
 }
 
 pub fn main() !void {
@@ -450,9 +401,9 @@ pub fn main() !void {
     defer _ = debug_alloc.deinit();
     var arena = std.heap.ArenaAllocator.init(debug_alloc.allocator());
     defer _ = arena.deinit();
-    const alloc = debug_alloc.allocator();
+    const alloc = arena.allocator();
 
-    var instructions = try parseInstructions("sample_input.txt", alloc);
+    var instructions = try parseInstructions("input.txt", alloc);
     defer deinitInstructions(&instructions, alloc);
     debugInstructions(instructions);
 
@@ -462,9 +413,53 @@ pub fn main() !void {
 
     // const cornerIds = findCorners(&connections);
 
-    var edges = try findEdges(&connections, alloc);
-    defer edges.deinit(alloc);
-    for (edges.items) |edge| {
-        edge.debug();
-    }
+    // var edges = try findGeometricEdges(&connections, alloc);
+    // defer edges.deinit(alloc);
+
+    // var pair: ?[2]NodePath = null;
+    // var i: usize = 0;
+    // var foundPair = false;
+    // var pairMatch: ?Id = null;
+    // while (i < edges.items.len) : (i += 1) {
+    //     var j: usize = 0;
+    //     while (j < edges.items.len) : (j += 1) {
+    //         if (i == j) {
+    //             continue;
+    //         }
+
+    //         const leftNodes = edges.items[i];
+    //         const rightNodes = edges.items[j];
+
+    //         std.debug.assert(leftNodes.list.items.len == rightNodes.list.items.len);
+
+    //         for (0..leftNodes.list.items.len) |k| {
+    //             if (rightNodes.nodeIds.contains(leftNodes.list.items[k])) {
+    //                 pair = [2]NodePath{ leftNodes, rightNodes };
+    //                 pairMatch = leftNodes.list.items[k];
+    //                 foundPair = true;
+    //             }
+    //             if (foundPair) {
+    //                 break;
+    //             }
+    //         }
+
+    //         if (foundPair) {
+    //             break;
+    //         }
+    //     }
+
+    //     if (foundPair) {
+    //         break;
+    //     }
+    // }
+
+    // std.debug.assert(foundPair);
+
+    // std.debug.print("found edges connected by {any}:\n", .{pairMatch});
+    // for (pair.?) |edge| {
+    //     edge.debug();
+    // }
+
+    const mostConnected = try mostCentricNode(&connections, alloc);
+    std.debug.print("mostConnected: {}\n", .{mostConnected});
 }
